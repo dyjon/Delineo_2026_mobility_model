@@ -1,0 +1,11 @@
+# A Global Mobility Model for Delineo: Place Choice with Capacity Limits, Built from Open Data
+
+Liam Perez, Jingcheng Shi, and Qianli Ning — Johns Hopkins University, Delineo Disease Modeling. November 2026.
+
+## Abstract
+
+Disease-spread simulations need to know where people are, hour by hour, and most cities have no visit data to say so. We are building a mobility model for Delineo that works from open data: Overture Maps places and buildings, WorldPop population grids, and OpenStreetMap / AllThePlaces tags. For each person in a time slot, a Huff model gives the chance of choosing each place, from whether its category is one the person wants, its building area and brand, and its distance. A capacity-limited Wilson model then moves people away from places that would be over capacity while changing those choices as little as possible. Dependent rounding finally turns the result into whole people, so no place ever exceeds its capacity and each person's chance of each place is kept. Matching people's wants to places now uses whole-word category names in place of string similarity, which had sent 9% of restaurant-seekers to ATMs, museums and travel agencies. An 8,000-person time slot now runs in about 5 seconds.
+
+We fitted the settings to one week of Advan/Dewey visits in Baltimore (July 2025) and tested them where they were not fitted. In Baltimore, rank correlation with observed weekly visits rose from −0.34 to +0.28 for restaurants, from −0.29 to +0.21 for retail and from 0.13 to 0.62 for gyms; adding visitors from the surrounding region raised restaurants to 0.34. In Valladolid, Spain, with the Baltimore settings unchanged, the model matched 71% of the district pattern of mobile-phone trips to regular destinations (60% without distance) and the share of trips staying in their own district (21.6% predicted, 21.7% observed). For 15 London museums, building size ranked 2025 visits well (0.78) and distance from residents' homes added nothing, since visitors are mostly tourists.
+
+Open limits are tourists and other non-resident visitors, trips that start at work (US time-use data puts 42% of weekday lunches there), and the small number of test sites. Next steps are more test days and cities, and connecting the model to Delineo's simulator.

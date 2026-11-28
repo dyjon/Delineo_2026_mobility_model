@@ -20,6 +20,17 @@ The team's earlier setting (no size, distance exponent 0.5) ranks observed visit
 
 Capacity = building area / POIs in that building / occupant-load factor (IBC sq ft per person).
 It counts people present at the same time, so run this once per time slot.
+
+Per-category settings (huff_matrix arguments; defaults below):
+  alpha          size exponent, one number or {category: exponent} (others use ALPHA). For museums
+                 alone, 1.0 fits 15 London museums best (rank 0.78 vs 0.67 at 0.25, note 91). Not a
+                 default: mixed with 0.25 in one choice set, big museums swamp other types (Valladolid
+                 district match 0.71 -> 0.63).
+  listing_power  places sharing a building with others of their category are weighted n^-power.
+                 1 = the building counts as one choice: right for one venue listed many times
+                 (a museum's exhibitions and wings, London, note 91); 0 = every listing counts in
+                 full: right for different businesses in one building (Baltimore restaurants:
+                 merging them drops the rank fit from 0.28 to -0.11, note 91).
 """
 import argparse
 import csv
@@ -32,6 +43,8 @@ import huff_model
 import wilson_allocation as wa
 
 ALPHA, BETA, BRAND = 0.25, 1.75, 1.85
+LISTING_POWER = {'museums_art_culture': 1.0}       # categories whose same-building listings merge
+ALPHA_BY_CATEGORY = {}   # none by default; museums-only runs: {'museums_art_culture': 1.0} (note 91)
 SQFT_M2 = 0.09290304
 NO_LIMIT = 1e12
 # IBC occupant-load factors (sq ft per person) by POI.csv poi_specific_category
@@ -58,6 +71,7 @@ def load_pois(path):
     pois, size, brand, cap = [], [], [], []
     for i, r in enumerate(rows, start=1):
         pois.append(huff_model.POI(i, float(r['poi_latitude']), float(r['poi_longitude']), r['poi_specific_category']))
+        pois[-1].building_id = r.get('building_id') or ''         # for listing_power
         area = float(r.get('building_area_square_meter') or 0)
         size.append(area)
         brand.append(bool((r.get('brand') or '').strip()))
@@ -66,11 +80,26 @@ def load_pois(path):
     return pois, np.array(size), np.array(brand), np.array(cap)
 
 
-def huff_matrix(people, pois, size, brand, alpha=ALPHA, beta=BETA, brand_mult=BRAND, min_size=1.0):
+def listing_weight(pois, power=LISTING_POWER):
+    """Per-POI weight n^-power, n = places in the same building with the same category; 1 for places
+    without a building (POI.building_id, set by load_pois). power: one number or {category: power},
+    0 for categories not listed."""
+    key = [(getattr(p, 'building_id', ''), p.loc_type) for p in pois]
+    n = Counter(k for k in key if k[0])
+    pw = (lambda c: power.get(c, 0.0)) if isinstance(power, dict) else (lambda c: power)
+    return np.array([n[k] ** -pw(k[1]) if k[0] else 1.0 for k in key])
+
+
+def huff_matrix(people, pois, size, brand, alpha=ALPHA_BY_CATEGORY, beta=BETA, brand_mult=BRAND, min_size=1.0,
+                listing_power=LISTING_POWER):
     """People x POIs choice probabilities. Zero where the person does not want that POI type or is
-    already there. POIs without a building get size min_size (1 m2), so they stay choosable but weak."""
+    already there. POIs without a building get size min_size (1 m2), so they stay choosable but weak.
+    alpha: one exponent, or {category: exponent} with ALPHA for the rest. listing_power: see
+    listing_weight (needs POIs from load_pois; others are treated as having no building)."""
     lat = np.array([p.lat for p in pois]); lon = np.array([p.long for p in pois])
-    attract = np.maximum(size, min_size) ** alpha * np.where(brand, brand_mult, 1.0)
+    if isinstance(alpha, dict):
+        alpha = np.array([alpha.get(p.loc_type, ALPHA) for p in pois], float)
+    attract = np.maximum(size, min_size) ** alpha * np.where(brand, brand_mult, 1.0) * listing_weight(pois, listing_power)
     types, first, tidx = np.unique([p.loc_type for p in pois], return_index=True, return_inverse=True)
     index = {p.id: k for k, p in enumerate(pois)}
     # people with the same start POI and desires share one row: compute each row once
@@ -147,6 +176,20 @@ def _self_test():
         assert (n <= np.floor(capc)).all()
         hits += n
     assert np.allclose(hits / 300, fin.sum(0), atol=0.3)
+    # per-category exponent and listing weight
+    assert np.allclose(huff_matrix(people, pois, size, brand, alpha={'urban_parks': 3.0}), P)   # others keep ALPHA
+    assert np.allclose(huff_matrix(people, pois, size, brand, alpha=ALPHA), P)   # no museums here: default = ALPHA
+    assert np.allclose(huff_matrix(people, pois, size, brand, alpha={'restaurants': 0.0}),
+                       huff_matrix(people, pois, size, brand, alpha=0.0))
+    for q, b in zip(pois, ['b1', 'b2', '', 'b2']):                    # POIs 2 and 4 share building b2
+        q.building_id = b
+    one = people[2:3]                                                   # starts at the park: POIs 0, 1, 3 eligible
+    P1 = huff_matrix(one, pois, size, brand, listing_power=0.0)
+    P3 = huff_matrix(one, pois, size, brand, listing_power={'restaurants': 1.0})
+    assert np.isclose(P3[0, 3] / P3[0, 0], P1[0, 3] / P1[0, 0] / 2)   # two listings in b2: half each
+    assert np.allclose(huff_matrix(one, pois, size, brand), P1)         # default merges museums only
+    for q in pois:
+        q.building_id = ''
     # without binding capacity the final probabilities are exactly Huff's
     _, same, _ = select(people, pois, P, np.full(4, NO_LIMIT))
     assert np.allclose(same, P)
