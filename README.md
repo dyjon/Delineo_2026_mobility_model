@@ -15,7 +15,7 @@ Team: Liam Perez, Jingcheng Shi, Qianli Ning.
 | [`build_poi.py`](build_poi.py) | Loads `POI.csv` into `POI` objects for `huff_model.py` and writes choice probabilities for test agents. | In progress |
 | [`poitype_filter_test.py`](poitype_filter_test.py) | Interactive helper: type a keyword and it lists the matching general and specific POI categories in the data files (used to decide which categories count as e.g. bars). | Utility |
 | [`POI.csv`](POI.csv) | Baltimore points of interest (see Data). | Data |
-| [`POI-Dewey.csv`](POI-Dewey.csv) | Observed visits to places, one week (see Data). | Data |
+| [`POI-Dewey.csv`](POI-Dewey.csv), [`POI-Dewey-0714.csv`](POI-Dewey-0714.csv), [`POI-Dewey-0120.csv`](POI-Dewey-0120.csv) | Observed visits to places, three weeks (see Data). | Data |
 | [`Easton.csv`](Easton.csv) | Points of interest data of Easton, Maryland, USA (see Data). | Data |
 | [`build_poi_validation.py`](build_poi_validation.py) | Validates Huff model destination choice probabilities by computing the probabilities that agents from different origins choose each eligible POI based on Huff model and evaluating whether the resulting probability distributions are mathematically consistent, including a probability validation module to check probability normalization and data integrity. | — |
 | [`combined_model.py`](combined_model.py) | Uses desirability ranking from huff_model.py without changing that file, then adds: building area^0.25 × brand 1.85 ÷ distance^1.75 in the choice weights (several listings of one museum in the same building count as one choice; size exponent and listing merge can be set per category); the capacity-limited Wilson step; then `dependent_rounding.py` assigns whole people to places without exceeding any capacity. | — |
@@ -63,9 +63,17 @@ Known issues to handle before modelling:
 - **Closed places:** about 1,300 rows are places Overture marks as permanently closed.
 - **Shared buildings:** when several businesses share a building, each row carries the whole building's footprint. Divide the footprint by the number of places in the building when using it as a size.
 
-### `POI-Dewey.csv`: observed visits
+### `POI-Dewey*.csv`: observed visits
 
-Advan weekly patterns obtained through Dewey for **21–27 July 2025**: about 10,000 places, mostly Baltimore, Maryland. A few hundred rows are other places with "Baltimore" in the name (Michigan, Ohio and others), so filter on `REGION == "MD"`. Use is subject to Dewey's data terms.
+Advan weekly patterns obtained through Dewey, about 10,000 places each, mostly Baltimore, Maryland:
+
+| File | Week in the data (`DATE_RANGE_START`–`END`) | Maryland rows |
+|---|---|---:|
+| `POI-Dewey.csv` | 21–27 July 2025 | 9,542 |
+| `POI-Dewey-0714.csv` | 20–26 July 2026 | 9,728 |
+| `POI-Dewey-0120.csv` | 26 January – 1 February 2026 | 8,949 |
+
+A few hundred rows are other places with "Baltimore" in the name (Michigan, Ohio and others), so filter on `REGION == "MD"`. `PERSISTENT_ID` changes between the files (about 970 shared); to follow one place across weeks, match on name and location (about 9,000 places are in both July files, about 8,500 in July 2025 and January 2026). Use is subject to Dewey's data terms.
 
 The columns used for validation:
 - `VISIT_COUNTS`, `VISITOR_COUNTS`: weekly visits and visitors;
